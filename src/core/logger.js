@@ -98,6 +98,11 @@ export function attachConsole() {
         .map((a) => (typeof a === 'string' ? toEnglish(a) : fmt(a)))
         .join(' ')
         .replace(/\s+$/, '');
+      // ضوضاء نود الداخلية مش مفيدة في اللوحة
+      if (/^(ExperimentalWarning|DeprecationWarning)|^\(node:\d+\)|^Use `node --trace-warnings/.test(text)) {
+        original(...args);
+        return;
+      }
       record({ ts: Date.now(), level: mapped, scope: 'console', text });
       original(...args.map((a) => (typeof a === 'string' ? toEnglish(a) : a)));
     };

@@ -239,3 +239,15 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; 
   .main { padding-top: 16px; }
   .topbar { margin-bottom: 16px; }
 }
+
+/* أيقونات SVG (مش إيموجي، فمش بتظهر مربعات فاضية على أي جهاز) */
+.ico { display: inline-flex; align-items: center; justify-content: center; width: 1.15em; height: 1.15em; flex: 0 0 auto; vertical-align: -0.18em; }
+.ico svg { width: 100%; height: 100%; display: block; }
+.brand-mark { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; color: var(--accent); }
+.brand-mark svg { width: 100%; height: 100%; }
+.brand-mark.big { width: 52px; height: 52px; }
+.card h2 .ico { color: var(--accent); width: 1.05em; height: 1.05em; }
+.stat-ico { color: var(--accent); width: 20px; height: 20px; display: inline-flex; }
+.stat-ico svg { width: 100%; height: 100%; }
+.nav-item .ico { width: 18px; height: 18px; }
+.badge .ico { width: 12px; height: 12px; margin-inline-end: 2px; }

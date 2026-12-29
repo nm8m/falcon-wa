@@ -1,5 +1,6 @@
 // Falcon v2 — لوحة التحكم (SPA صغيرة بدون أي مكتبات خارجية).
 import { applyStatic, getLang, onLang, setLang, t } from './i18n.js';
+import { hydrateIcons, icon } from './icons.js';
 
 const state = {
   status: null,
@@ -59,7 +60,7 @@ function when(ts) {
 
 function chatLabel(jid) {
   const raw = String(jid || '');
-  if (raw.endsWith('@g.us')) return '👥 ' + raw.split('@')[0].slice(0, 12) + '…';
+  if (raw.endsWith('@g.us')) return 'group:' + raw.split('@')[0].slice(0, 12) + '…';
   const digits = raw.split('@')[0].replace(/\D/g, '');
   return digits ? '+' + digits : raw;
 }
@@ -121,14 +122,14 @@ function renderDashboard() {
   if (!s) return '<div class="empty">' + t('common.loading') + '</div>';
   const st = s.stats;
   const cards = [
-    ['stat.connected', `${st.connected}/${st.total}`, '📱'],
-    ['stat.messages', st.messagesSeen, '💬'],
-    ['stat.commands', st.commandsRun, '⌨️'],
-    ['stat.jobs', st.jobs, '📅'],
+    ['stat.connected', `${st.connected}/${st.total}`, 'users'],
+    ['stat.messages', st.messagesSeen, 'message'],
+    ['stat.commands', st.commandsRun, 'command'],
+    ['stat.jobs', st.jobs, 'calendar'],
   ]
     .map(
-      ([label, value, icon]) => `<div class="card">
-        <div class="row"><span class="label">${t(label)}</span><span>${icon}</span></div>
+      ([label, value, glyph]) => `<div class="card">
+        <div class="row"><span class="label">${t(label)}</span><span class="stat-ico">${icon(glyph)}</span></div>
         <div class="value">${esc(value)}</div>
       </div>`
     )
@@ -144,7 +145,7 @@ function renderDashboard() {
     <div class="grid">${cards}</div>
     <div class="grid two">
       <div class="card">
-        <h2>⚡ ${t('dash.quick')}</h2>
+        <h2>${icon('spark')} ${t('dash.quick')}</h2>
         <ol class="stack" style="padding-inline-start:18px;margin:0">
           <li>${t('dash.quick1')}</li>
           <li>${t('dash.quick2')}</li>
@@ -156,7 +157,7 @@ function renderDashboard() {
         </div>
       </div>
       <div class="card">
-        <h2>🧠 ${t('stat.uptime')} · ${t('stat.memory')}</h2>
+        <h2>${icon('cpu')} ${t('stat.uptime')} · ${t('stat.memory')}</h2>
         <div class="row"><span class="muted">${t('stat.uptime')}</span><strong>${human(s.bot.uptimeMs)}</strong></div>
         <div class="row"><span class="muted">${t('stat.memory')}</span><strong>${st.memoryMb} MB</strong></div>
         <div class="row"><span class="muted">${t('dash.root')}</span>${rootLine}</div>
@@ -166,7 +167,7 @@ function renderDashboard() {
       </div>
     </div>
     <div class="card">
-      <h2>🕒 ${t('dash.activity')}</h2>
+      <h2>${icon('clock')} ${t('dash.activity')}</h2>
       <div class="list" id="activity"></div>
     </div>`;
 }
@@ -226,7 +227,7 @@ function renderNumbers() {
 
   return `
     <div class="card">
-      <h2>➕ ${t('numbers.add')}</h2>
+      <h2>${icon('plus')} ${t('numbers.add')}</h2>
       <div class="grid two">
         <label class="field">${t('numbers.phone')}
           <input id="newPhone" inputmode="tel" placeholder="${t('numbers.phoneHint')}" />
@@ -258,7 +259,7 @@ function renderSchedules() {
     : job.repeat === 'interval' ? t('sched.interval')
     : t('sched.once');
   return `<div class="card">
-    <h2>📅 ${t('nav.schedules')} (${state.jobs.length})</h2>
+    <h2>${icon('calendar')} ${t('nav.schedules')} (${state.jobs.length})</h2>
     <div class="list">
       ${state.jobs
         .map(
@@ -267,7 +268,7 @@ function renderSchedules() {
               <div class="wrap">
                 <strong>${when(job.nextRun)}</strong>
                 <span class="badge">${esc(repeatLabel(job))}</span>
-                <span class="badge">${esc(chatLabel(job.chatJid))}</span>
+                <span class="badge">${job.chatJid.endsWith('@g.us') ? icon('group') + ' ' : ''}${esc(chatLabel(job.chatJid).replace('group:', ''))}</span>
               </div>
               <div class="muted" style="margin-top:4px">${esc(job.text.slice(0, 140))}</div>
             </div>
@@ -283,7 +284,7 @@ function renderLogs() {
   const levels = ['debug', 'info', 'warn', 'error'];
   return `<div class="card">
     <div class="row">
-      <h2>🧾 ${t('nav.logs')}</h2>
+      <h2>${icon('logs')} ${t('nav.logs')}</h2>
       <div class="wrap">
         <select id="logLevel" style="width:auto">
           ${levels
@@ -315,19 +316,19 @@ function renderSettings() {
   return `
     <div class="grid two">
       <div class="card">
-        <h2>🌐 ${t('settings.language')}</h2>
+        <h2>${icon('globe')} ${t('settings.language')}</h2>
         <div class="wrap">
           <button class="${getLang() === 'ar' ? 'primary' : ''}" data-action="lang" data-lang="ar">العربية</button>
           <button class="${getLang() === 'en' ? 'primary' : ''}" data-action="lang" data-lang="en">English</button>
         </div>
       </div>
       <div class="card">
-        <h2>🔒 ${t('settings.security')}</h2>
+        <h2>${icon('lock')} ${t('settings.security')}</h2>
         <p class="muted">${sec ? t('settings.securityOn') : t('settings.securityOff')}</p>
       </div>
     </div>
     <div class="card">
-      <h2>🤖 ${t('settings.autoreply')}</h2>
+      <h2>${icon('bot')} ${t('settings.autoreply')}</h2>
       <div class="stack">
         <label class="switch"><input type="checkbox" id="arEnabled" ${ar.enabled ? 'checked' : ''} style="width:auto" /> ${t('settings.arEnabled')}</label>
         <label class="field">${t('settings.arText')}
@@ -348,7 +349,7 @@ function renderSettings() {
       </div>
     </div>
     <div class="card">
-      <h2>⌨️ ${t('settings.commands')} (${state.commands.length})</h2>
+      <h2>${icon('command')} ${t('settings.commands')} (${state.commands.length})</h2>
       <div class="list">${commands}</div>
     </div>`;
 }
@@ -382,6 +383,7 @@ function render() {
     }
   }
   paintConn();
+  hydrateIcons(view);
 }
 
 /* ── الأفعال ─────────────────────────────────────────────────── */
@@ -536,6 +538,7 @@ view.addEventListener('change', (event) => {
 document.getElementById('langToggle').addEventListener('click', () => {
   setLang(getLang() === 'ar' ? 'en' : 'ar');
   applyStatic();
+  hydrateIcons(document);
   document.getElementById('langToggle').textContent = getLang() === 'ar' ? 'EN' : 'ع';
   render();
 });
@@ -571,6 +574,7 @@ function connect() {
 async function boot() {
   document.getElementById('app').hidden = false;
   applyStatic();
+  hydrateIcons(document);
   document.getElementById('langToggle').textContent = getLang() === 'ar' ? 'EN' : 'ع';
   document.documentElement.dir = getLang() === 'ar' ? 'rtl' : 'ltr';
 
