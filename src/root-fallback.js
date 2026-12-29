@@ -7,7 +7,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { DatabaseSync } from 'node:sqlite';
+// node:sqlite لسه مش موجود في Node 20، فبنحمّله وقت الحاجة بس
+// عشان باقي الأداة تشتغل عادي على أي إصدار.
+let sqliteModule = null;
+async function loadSqlite() {
+  if (sqliteModule) return sqliteModule;
+  try {
+    sqliteModule = await import('node:sqlite');
+    return sqliteModule;
+  } catch {
+    throw new Error('استرجاع رسايل واتساب من الموبايل محتاج Node 22 أو أحدث (node:sqlite). باقي الأوامر شغالة عادي.');
+  }
+}
 import { jidNormalizedUser } from '@whiskeysockets/baileys';
 import { MEDIA_DIR } from './config.js';
 import { jidToDigits } from './util.js';
@@ -204,6 +215,7 @@ async function searchPackage(pkg, { keyId, targets, state }) {
       if (walData && walData.length) fs.writeFileSync(`${dbPath}-wal`, walData);
 
       let rows = [];
+      const { DatabaseSync } = await loadSqlite();
       const db = new DatabaseSync(dbPath);
       try {
         rows = db.prepare(VIEWONCE_QUERY).all();
