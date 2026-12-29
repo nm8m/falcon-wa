@@ -1,91 +1,63 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f3f6fd">
-<title data-i18n="app.title.home">فالكون — مركز التحكم</title>
-<link rel="stylesheet" href="/styles.css">
-<script>try{document.documentElement.dataset.theme=localStorage.getItem('falcon_theme')||'light'}catch(e){}</script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <title>فالكون · لوحة التحكم</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A6%85%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
 </head>
-<body data-page="home">
-<header class="top">
-  <a class="brand" href="/">
-    <span class="logo">F</span>
-    <span><b data-i18n="brand.name">فالكون</b><small>FALCON CONTROL</small></span>
-  </a>
-  <div class="top-act">
-    <span class="conn" id="connBadge"><span class="dot" id="connDot"></span><span id="connText" data-i18n="conn.loading">جاري التحميل…</span></span>
-    <div class="lang" id="langSwitch" role="group" data-i18n-aria="lang.label" aria-label="تغيير اللغة">
-      <button type="button" data-lang="ar" title="العربية">🇪🇬🇵🇸</button>
-      <button type="button" data-lang="en" title="English">🇺🇸</button>
-    </div>
-    <button class="ib" id="btnTheme" type="button" data-i18n-aria="theme.toggle" aria-label="تبديل الوضع"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg></button>
-  </div>
-</header>
+<body>
+  <div class="app" id="app" hidden>
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark">🦅</span>
+        <div>
+          <strong id="brandName">فالكون</strong>
+          <small id="brandVersion">v2.0.0</small>
+        </div>
+      </div>
 
-<main class="main">
-  <section class="hero">
-    <span class="z-tag">FALCON CONTROL</span>
-    <h1 data-i18n-html="home.titleHtml">أدر كل أرقام <em>واتساب</em> من مكان واحد</h1>
-    <p class="lead" data-i18n="home.lead">اربط أرقامك، تابع الاتصال، واستخدم أوامر فالكون في أي شات — كل ده من لوحة واحدة سريعة ومنظمة.</p>
-    <div class="hero-actions">
-      <a class="btn primary" href="/numbers" id="linkNumberBtn" data-i18n="home.linkNew">＋ ربط رقم جديد</a>
-      <a class="btn ghost" href="/maker" id="makerBtn" data-i18n="home.maker">صانع الأداة</a>
-    </div>
-    <div class="hero-chips">
-      <span class="chip ok" data-i18n="home.chip1">✓ ربط بكود</span>
-      <span class="chip" data-i18n="home.chip2">اكتشاف شخصي / أعمال</span>
-      <span class="chip" data-i18n="home.chip3">دعم نسخ واتساب المختلفة</span>
-    </div>
-  </section>
+      <nav class="nav" id="nav">
+        <a href="#/dashboard" data-view="dashboard" class="nav-item"><span>📊</span><span data-i18n="nav.dashboard">الرئيسية</span></a>
+        <a href="#/numbers" data-view="numbers" class="nav-item"><span>📱</span><span data-i18n="nav.numbers">الأرقام</span></a>
+        <a href="#/schedules" data-view="schedules" class="nav-item"><span>📅</span><span data-i18n="nav.schedules">المجدولة</span></a>
+        <a href="#/logs" data-view="logs" class="nav-item"><span>🧾</span><span data-i18n="nav.logs">السجل</span></a>
+        <a href="#/settings" data-view="settings" class="nav-item"><span>⚙️</span><span data-i18n="nav.settings">الإعدادات</span></a>
+      </nav>
 
-  <div class="stat-grid">
-    <div class="stat"><div class="k" data-i18n="stats.total">إجمالي الأرقام</div><div class="v" id="statAccounts">—</div><div class="h" data-i18n="stats.linked">حساب مرتبط</div></div>
-    <div class="stat"><div class="k" data-i18n="stats.online">متصل الآن</div><div class="v" id="statConnected">—</div><div class="h" data-i18n="stats.sessions">جلسات نشطة</div></div>
-    <div class="stat"><div class="k" data-i18n="stats.messages">الرسائل</div><div class="v" id="statMessages">—</div><div class="h" data-i18n="stats.since">منذ التشغيل</div></div>
-    <div class="stat"><div class="k" data-i18n="stats.commands">الأوامر</div><div class="v" id="statCommands">—</div><div class="h" data-i18n="stats.thisSession">خلال الجلسة</div></div>
+      <div class="sidebar-foot">
+        <div class="pill" id="connPill"><span class="dot" id="connDot"></span><span id="connText">…</span></div>
+        <button class="ghost small" id="langToggle" type="button">EN</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle" data-i18n="nav.dashboard">الرئيسية</h1>
+          <p id="pageSub" class="muted"></p>
+        </div>
+        <div class="topbar-actions" id="topActions"></div>
+      </header>
+      <section id="view" class="view"></section>
+    </main>
   </div>
 
-  <section class="card root-card" id="rootCard">
-    <div class="spread">
-      <div><div class="card-title" data-i18n="root.title">حالة الروت</div><div class="card-sub" data-i18n="root.sub">فحص مباشر من تيرمكس عبر su</div></div>
-      <span class="badge mute" id="rootBadge" data-i18n="root.checking">جاري الفحص…</span>
-    </div>
-    <div class="root-line"><span class="dot" id="rootDot"></span><b id="rootText" data-i18n="root.verifying">جاري التحقق…</b><span class="root-check" id="rootChecked"></span></div>
-  </section>
+  <div id="toasts" class="toasts"></div>
 
-  <section class="card">
-    <div class="spread">
-      <div><div class="card-title" data-i18n="home.accountsTitle">الحسابات المرتبطة</div><div class="card-sub" data-i18n="home.accountsSub">نظرة سريعة على الأرقام وحالة الاتصال</div></div>
-      <a class="btn ghost btn-sm" href="/numbers" data-i18n="home.viewAll">عرض الكل ←</a>
-    </div>
-    <div id="homeAccounts" class="account-list" style="margin-top:14px"><div class="empty-state" data-i18n="conn.loading">جاري التحميل…</div></div>
-  </section>
+  <div class="gate" id="gate" hidden>
+    <form class="gate-card" id="gateForm">
+      <div class="brand-mark big">🦅</div>
+      <h2 data-i18n="gate.title">لوحة فالكون محمية</h2>
+      <p class="muted" data-i18n="gate.hint">اكتب التوكن اللي حطيته في WA_WEB_TOKEN.</p>
+      <input type="password" id="gateToken" autocomplete="current-password" placeholder="token" />
+      <button class="primary" type="submit" data-i18n="gate.enter">دخول</button>
+      <p class="error" id="gateError"></p>
+    </form>
+  </div>
 
-  <section class="card">
-    <div class="spread">
-      <div><div class="card-title" data-i18n="home.systemTitle">حالة النظام</div><div class="card-sub" data-i18n="home.systemSub">معلومات التشغيل الحالية</div></div>
-      <span class="chip ok">ONLINE</span>
-    </div>
-    <div id="systemList" class="system-list" style="margin-top:10px"></div>
-  </section>
-
-  <section class="card">
-    <div class="spread">
-      <div><div class="card-title" data-i18n="home.commandsTitle">أوامر سريعة</div><div class="card-sub" data-i18n="home.commandsSub">أوامر فالكون المتاحة في واتساب</div></div>
-    </div>
-    <div id="homeCommands" class="command-grid" style="margin-top:14px"></div>
-  </section>
-</main>
-
-<nav class="tabs">
-  <a class="on" href="/"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span data-i18n="tabs.home">الرئيسية</span></a>
-  <a href="/numbers"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.3-5.5 6.5-5.5s5.9 2.1 6.5 5.5M15.5 4.7a3.5 3.5 0 0 1 0 6.6M18 14.8c2 .7 3.2 2.5 3.5 5.2"/></g></svg><span data-i18n="tabs.numbers">الأرقام</span></a>
-  <a href="/maker"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></g></svg><span data-i18n="tabs.maker">صانع الأداة</span></a>
-</nav>
-<div class="toast" id="toast"></div>
-<script src="/i18n.js"></script>
-<script src="/app.js"></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

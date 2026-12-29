@@ -35,6 +35,7 @@ import { rememberMessage, handleMessageUpdate } from './history.js';
 import { runtime, markConnected, markDisconnected, markMessage, markCommand } from './runtime.js';
 import { detectAccountMode, detectAccountModeForPhone } from './whatsapp-apps.js';
 import { localizePayload, localizeText, toEnglish, tr } from './i18n.js';
+import { handleIncoming } from './autoreply.js';
 
 const ACCOUNTS_DIR = path.join(DATA_DIR, 'accounts');
 const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
@@ -744,6 +745,23 @@ class AccountManager {
     if (msg.key.fromMe && a.sentIds.has(msg.key.id)) return;
     if (isBroadcastJid(chatJid)) return;
 
+    // Falcon v2 — الرد التلقائي على الرسائل الجاية (مش رسايلي أنا).
+    if (!msg.key.fromMe) {
+      const incomingText = extractMessageText(unwrapContent(msg.message));
+      void handleIncoming({
+        chatJid,
+        isGroup: chatJid.endsWith('@g.us'),
+        pushName: msg.pushName,
+        text: incomingText,
+        send: async (payload) => {
+          const activeSock = a.sock || sock;
+          const sent = await activeSock.sendMessage(chatJid, payload);
+          if (sent?.key?.id) this.trackSent(a, sent.key.id);
+          return sent;
+        },
+      }).catch((err) => console.warn(`[autoreply] ${err?.message || err}`));
+    }
+
     const senderRaw = msg.key.fromMe ? sock.user?.id : msg.key.participant || rawChatJid;
     const senderDigits =
       jidToDigits(msg.key.participantAlt || msg.key.remoteJidAlt || '') || jidToDigits(senderRaw || '');
@@ -832,6 +850,18 @@ class AccountManager {
     const ids = [...this.accounts.keys()];
     for (const id of ids) await this.removeAccount(id);
     return ids.length;
+  }
+
+  /** Falcon v2 — إرسال من برة مسار الرسائل (الجدولة مثلًا). */
+  async sendTo(accountId, jid, payload) {
+    const a = accountId
+      ? this.accounts.get(accountId)
+      : [...this.accounts.values()].find((x) => x.status === 'connected');
+    if (!a) throw new Error(tr('الحساب مش موجود', 'Account not found'));
+    if (!a.sock) throw new Error(tr('الحساب مش متصل', 'Account is not connected'));
+    const sent = await a.sock.sendMessage(jid, localizePayload(payload));
+    if (sent?.key?.id) this.trackSent(a, sent.key.id);
+    return sent;
   }
 }
 

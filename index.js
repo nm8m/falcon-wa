@@ -1,19 +1,18 @@
 // language: JavaScript (ESM), file: index.js, runtime: Node.js 22+ (Termux/Android)
-// Falcon — multi-account WhatsApp control panel + chat commands.
-// Commands: profile | info | viewonce | delete | edit | send | stop | block | ping | help
+// Falcon v2 — multi-account WhatsApp control panel + chat commands.
+// Commands: profile | info | viewonce | delete | edit | send | stop | block |
+//           schedule | away | stats | ping | help
 import fs from 'node:fs';
 import path from 'node:path';
+import { attachConsole, log } from './src/core/logger.js';
 import { manager } from './src/accounts.js';
 import { startWebServer } from './web/server.js';
 import { runtime } from './src/runtime.js';
-import { DATA_DIR } from './src/config.js';
-import { toEnglish } from './src/i18n.js';
+import { DATA_DIR, VERSION } from './src/config.js';
+import { initScheduler, stopScheduler } from './src/scheduler.js';
+import { loadAutoReply } from './src/autoreply.js';
 
-// Keep all terminal output in English, even when the bot language is Arabic.
-for (const level of ['log', 'info', 'warn', 'error']) {
-  const original = console[level].bind(console);
-  console[level] = (...args) => original(...args.map((arg) => (typeof arg === 'string' ? toEnglish(arg) : arg)));
-}
+attachConsole();
 
 const PID_FILE = path.join(DATA_DIR, 'falcon.pid');
 let web = null;
@@ -39,15 +38,15 @@ function acquireLock() {
           } catch {}
         }
         if (alive) {
-          console.error(`[START] Falcon is already running (PID ${oldPid}).`);
-          console.error(`[START] Stop the running instance first: kill ${oldPid}`);
+          log.error(`Falcon is already running (PID ${oldPid}).`);
+          log.error(`Stop the running instance first: kill ${oldPid}`);
           return false;
         }
       }
     }
     fs.writeFileSync(PID_FILE, String(process.pid));
   } catch (err) {
-    console.warn(`[START] Could not write PID lock: ${err?.message || err}`);
+    log.warn(`Could not write PID lock: ${err?.message || err}`);
   }
   return true;
 }
@@ -63,7 +62,8 @@ function releaseLock() {
 async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`[STOP] Received ${signal} — shutting down Falcon...`);
+  log.info(`Received ${signal} — shutting down Falcon...`);
+  try { stopScheduler(); } catch {}
   try { web?.server?.close?.(); } catch {}
   try { await manager.shutdown(); } catch {}
   releaseLock();
@@ -71,14 +71,14 @@ async function shutdown(signal) {
 }
 
 process.on('unhandledRejection', (err) => {
-  console.error('[unhandledRejection]', err?.message || err);
+  log.error('unhandledRejection', err?.message || err);
 });
 process.on('uncaughtException', (err) => {
-  console.error('[uncaughtException]', err?.stack || err?.message || err);
+  log.error('uncaughtException', err?.stack || err?.message || err);
 });
 process.on('warning', (warn) => {
-  if (warn?.name === 'DeprecationWarning') return;
-  console.warn(`[warning] ${warn?.message || warn}`);
+  if (warn?.name === 'DeprecationWarning' || warn?.name === 'ExperimentalWarning') return;
+  log.warn(warn?.message || warn);
 });
 process.on('SIGINT', () => { void shutdown('SIGINT'); });
 process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
@@ -88,12 +88,15 @@ if (!acquireLock()) {
   process.exit(3);
 }
 
-console.log('Falcon — WhatsApp command tool + control panel');
+log.info(`Falcon v${VERSION} — WhatsApp command tool + control panel`);
 runtime.phone = null;
 
 await manager.init();
+loadAutoReply();
+initScheduler({ send: (job) => manager.sendTo(job.accountId, job.chatJid, { text: job.text }) });
+
 web = await startWebServer({ manager });
-console.log('Open the dashboard URL above in your browser. It manages all linked accounts.');
-console.log('To open it from another device on the same network: WA_WEB_HOST=0.0.0.0 node index.js');
+log.info('Open the dashboard URL above in your browser. It manages all linked accounts.');
+log.info('To open it from another device on the same network: WA_WEB_HOST=0.0.0.0 node index.js');
 
 export { manager, web };

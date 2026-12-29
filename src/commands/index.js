@@ -9,6 +9,12 @@ import stop from './stop.js';
 import block from './block.js';
 import ping from './ping.js';
 import help from './help.js';
+import schedule from './schedule.js';
+import away from './away.js';
+import stats from './stats.js';
 
 // كل أمر جديد بيتضاف هنا: ملف في نفس الفولدر + سطر في المصفوفة
-export const commands = [profile, info, viewonce, del, edit, send, stop, block, ping, help];
+export const commands = [
+  profile, info, viewonce, del, edit, send, stop, block,
+  schedule, away, stats, ping, help,
+];

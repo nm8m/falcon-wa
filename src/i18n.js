@@ -276,6 +276,9 @@ const COMMAND_EN = {
   block: { name: 'block', description: 'Block a number, the sender of the message you replied to, or the other party in a private chat.' },
   ping: { name: 'ping', description: 'Bot status: uptime, connection, number, identity, stats, and memory.' },
   help: { name: 'help', description: 'List all commands grouped by category with a description under each.' },
+  schedule: { name: 'schedule', description: 'Schedule a message for later: once, daily or weekly.' },
+  away: { name: 'away', description: 'Auto-reply while you are busy — one reply per chat per cooldown.' },
+  stats: { name: 'stats', description: 'Quick stats: uptime, accounts, messages, commands, schedules.' },
 };
 
 export function commandMeta(def) {

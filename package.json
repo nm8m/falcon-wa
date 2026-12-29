@@ -1,12 +1,25 @@
 {
   "name": "falcon-wa",
-  "version": "1.0.0",
-  "description": "🦅 فالكون — أداة تحكم في واتساب عبر أوامر في أي شات",
+  "version": "2.0.0",
+  "description": "🦅 فالكون — أداة تحكم في واتساب عبر أوامر في أي شات + لوحة تحكم",
   "type": "module",
   "main": "index.js",
-  "scripts": {
-    "start": "node index.js"
+  "engines": {
+    "node": ">=20"
   },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test test/*.test.js",
+    "check": "find . -name '*.js' -not -path './node_modules/*' -exec node --check {} +",
+    "logs": "tail -f data/falcon.log"
+  },
+  "keywords": [
+    "whatsapp",
+    "baileys",
+    "termux",
+    "bot",
+    "arabic"
+  ],
   "dependencies": {
     "@whiskeysockets/baileys": "^7.2.4",
     "pino": "^8.21.0",
