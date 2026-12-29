@@ -494,7 +494,7 @@ async function act(action, el) {
       const path = `/api/accounts/${encodeURIComponent(id)}/code`;
       // الحساب بياخد ثواني وهو بيبدأ — بنستنى ونعيد المحاولة بدل ما نقول فشل
       let lastErr = null;
-      for (let attempt = 0; attempt < 4; attempt++) {
+      for (let attempt = 0; attempt < 6; attempt++) {
         try {
           await api(path, { method: 'POST' });
           lastErr = null;
@@ -502,7 +502,7 @@ async function act(action, el) {
         } catch (err) {
           lastErr = err;
           if (!/لسه بيبدأ|still starting/i.test(err.message)) break;
-          await new Promise((resolve) => setTimeout(resolve, 3000));
+          await new Promise((resolve) => setTimeout(resolve, 2500));
         }
       }
       if (lastErr) throw lastErr;
