@@ -1,6 +1,16 @@
 // Falcon v2 — لوحة التحكم (SPA صغيرة بدون أي مكتبات خارجية).
 import { applyStatic, getLang, onLang, setLang, t } from './i18n.js';
 import { hydrateIcons, icon } from './icons.js';
+import { viewKey } from './viewkey.js';
+
+const pending = new Set();
+
+function setBusy(el, busy) {
+  if (!el) return;
+  el.disabled = busy;
+  if (busy) el.dataset.busy = '1';
+  else delete el.dataset.busy;
+}
 
 const state = {
   status: null,
@@ -226,28 +236,28 @@ function renderNumbers() {
     : `<div class="card empty">${t('numbers.empty')}</div>`;
 
   return `
-    <div class="card">
+    <form class="card" data-form="add-account">
       <h2>${icon('plus')} ${t('numbers.add')}</h2>
       <div class="grid two">
         <label class="field">${t('numbers.phone')}
-          <input id="newPhone" inputmode="tel" placeholder="${t('numbers.phoneHint')}" />
+          <input id="newPhone" name="phone" inputmode="tel" required placeholder="${t('numbers.phoneHint')}" />
         </label>
         <label class="field">${t('numbers.mode')}
-          <select id="newMode">
+          <select id="newMode" name="mode">
             <option value="auto">${t('numbers.modeAuto')}</option>
             <option value="personal">${t('numbers.modePersonal')}</option>
             <option value="smb">${t('numbers.modeBusiness')}</option>
           </select>
         </label>
         <label class="field">${t('numbers.label')}
-          <input id="newLabel" placeholder="—" />
+          <input id="newLabel" name="label" placeholder="—" />
         </label>
       </div>
       <div class="wrap" style="margin-top:14px">
-        <button class="primary" data-action="add">${t('numbers.link')}</button>
-        ${accounts.length ? `<button class="danger" data-action="unlink-all">${t('numbers.unlinkAll')}</button>` : ''}
+        <button class="primary" type="submit">${t('numbers.link')}</button>
+        ${accounts.length ? `<button class="danger" type="button" data-action="unlink-all">${t('numbers.unlinkAll')}</button>` : ''}
       </div>
-    </div>
+    </form>
     ${list}`;
 }
 
@@ -327,27 +337,27 @@ function renderSettings() {
         <p class="muted">${sec ? t('settings.securityOn') : t('settings.securityOff')}</p>
       </div>
     </div>
-    <div class="card">
+    <form class="card" data-form="autoreply">
       <h2>${icon('bot')} ${t('settings.autoreply')}</h2>
       <div class="stack">
-        <label class="switch"><input type="checkbox" id="arEnabled" ${ar.enabled ? 'checked' : ''} style="width:auto" /> ${t('settings.arEnabled')}</label>
+        <label class="switch"><input type="checkbox" id="arEnabled" name="enabled" ${ar.enabled ? 'checked' : ''} style="width:auto" /> ${t('settings.arEnabled')}</label>
         <label class="field">${t('settings.arText')}
-          <textarea id="arText">${esc(ar.text)}</textarea>
+          <textarea id="arText" name="text">${esc(ar.text)}</textarea>
         </label>
         <div class="grid two">
           <label class="field">${t('settings.arCooldown')}
-            <input type="number" id="arCooldown" min="1" value="${Math.round((ar.cooldownMs || 1800000) / 60000)}" />
+            <input type="number" id="arCooldown" name="cooldown" min="1" value="${Math.round((ar.cooldownMs || 1800000) / 60000)}" />
           </label>
-          <label class="switch" style="align-self:end"><input type="checkbox" id="arGroups" ${ar.groups ? 'checked' : ''} style="width:auto" /> ${t('settings.arGroups')}</label>
-          <label class="switch"><input type="checkbox" id="arHours" ${ar.hours?.enabled ? 'checked' : ''} style="width:auto" /> ${t('settings.arHours')}</label>
+          <label class="switch" style="align-self:end"><input type="checkbox" id="arGroups" name="groups" ${ar.groups ? 'checked' : ''} style="width:auto" /> ${t('settings.arGroups')}</label>
+          <label class="switch"><input type="checkbox" id="arHours" name="hoursEnabled" ${ar.hours?.enabled ? 'checked' : ''} style="width:auto" /> ${t('settings.arHours')}</label>
           <div class="wrap">
-            <label class="field" style="flex:1">${t('settings.arFrom')}<input id="arStart" value="${esc(ar.hours?.start || '22:00')}" /></label>
-            <label class="field" style="flex:1">${t('settings.arTo')}<input id="arEnd" value="${esc(ar.hours?.end || '07:00')}" /></label>
+            <label class="field" style="flex:1">${t('settings.arFrom')}<input id="arStart" name="hoursStart" value="${esc(ar.hours?.start || '22:00')}" /></label>
+            <label class="field" style="flex:1">${t('settings.arTo')}<input id="arEnd" name="hoursEnd" value="${esc(ar.hours?.end || '07:00')}" /></label>
           </div>
         </div>
-        <div><button class="primary" data-action="save-autoreply">${t('settings.save')}</button></div>
+        <div><button class="primary" type="submit">${t('settings.save')}</button></div>
       </div>
-    </div>
+    </form>
     <div class="card">
       <h2>${icon('command')} ${t('settings.commands')} (${state.commands.length})</h2>
       <div class="list">${commands}</div>
@@ -362,7 +372,23 @@ const VIEWS = {
   settings: renderSettings,
 };
 
-function render() {
+let lastKey = '';
+
+function render(force = false) {
+  const key = viewKey(state.view, {
+    status: state.status,
+    jobs: state.jobs,
+    autoreply: state.autoreply,
+    commands: state.commands,
+    lang: getLang(),
+  });
+  const typing = document.activeElement && view.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if (!force && !typing && key === lastKey) {
+    paintConn();
+    return;
+  }
+  lastKey = key;
+
   const active = document.activeElement;
   const focusId = active && active.id ? active.id : null;
   const selStart = active && 'selectionStart' in active ? active.selectionStart : null;
@@ -406,6 +432,10 @@ async function refreshAutoreply() {
 
 async function act(action, el) {
   const id = el?.dataset?.id;
+  const guardKey = `${action}:${id || ''}`;
+  if (pending.has(guardKey)) return;
+  pending.add(guardKey);
+  setBusy(el, true);
   try {
     if (action === 'goto') {
       location.hash = `#/${el.dataset.view}`;
@@ -414,21 +444,6 @@ async function act(action, el) {
     if (action === 'copy') {
       await navigator.clipboard.writeText(el.dataset.code || '');
       toast(t('numbers.copied'));
-      return;
-    }
-    if (action === 'add') {
-      const phone = document.getElementById('newPhone').value.trim();
-      if (!phone) return;
-      await api('/api/accounts', {
-        method: 'POST',
-        body: JSON.stringify({
-          phone,
-          accountMode: document.getElementById('newMode').value,
-          label: document.getElementById('newLabel').value.trim() || undefined,
-        }),
-      });
-      document.getElementById('newPhone').value = '';
-      toast(t('toast.added'));
       return;
     }
     if (action === 'code') {
@@ -474,28 +489,67 @@ async function act(action, el) {
       render();
       return;
     }
-    if (action === 'save-autoreply') {
+  } catch (err) {
+    if (err.message !== 'auth') toast(`${t('common.failed')}: ${err.message}`, true);
+  } finally {
+    pending.delete(guardKey);
+    setBusy(el, false);
+  }
+}
+
+/* ── الفورمات ────────────────────────────────────────────────── */
+
+view.addEventListener('submit', async (event) => {
+  const form = event.target.closest('[data-form]');
+  if (!form) return;
+  event.preventDefault();
+  const kind = form.dataset.form;
+  const submit = form.querySelector('button[type="submit"]');
+  if (pending.has(kind)) return;
+  pending.add(kind);
+  setBusy(submit, true);
+  try {
+    const data = new FormData(form);
+    if (kind === 'add-account') {
+      const phone = String(data.get('phone') || '').trim();
+      if (!phone) return;
+      await api('/api/accounts', {
+        method: 'POST',
+        body: JSON.stringify({
+          phone,
+          accountMode: data.get('mode'),
+          label: String(data.get('label') || '').trim() || undefined,
+        }),
+      });
+      form.reset();
+      toast(t('toast.added'));
+      return;
+    }
+    if (kind === 'autoreply') {
       await api('/api/autoreply', {
         method: 'POST',
         body: JSON.stringify({
-          enabled: document.getElementById('arEnabled').checked,
-          text: document.getElementById('arText').value,
-          cooldownMs: Number(document.getElementById('arCooldown').value || 30) * 60000,
-          groups: document.getElementById('arGroups').checked,
+          enabled: data.get('enabled') === 'on',
+          text: String(data.get('text') || ''),
+          cooldownMs: Number(data.get('cooldown') || 30) * 60000,
+          groups: data.get('groups') === 'on',
           hours: {
-            enabled: document.getElementById('arHours').checked,
-            start: document.getElementById('arStart').value || '22:00',
-            end: document.getElementById('arEnd').value || '07:00',
+            enabled: data.get('hoursEnabled') === 'on',
+            start: String(data.get('hoursStart') || '22:00'),
+            end: String(data.get('hoursEnd') || '07:00'),
           },
         }),
       });
       toast(t('settings.saved'));
-      return;
+      await refreshAutoreply();
     }
   } catch (err) {
     if (err.message !== 'auth') toast(`${t('common.failed')}: ${err.message}`, true);
+  } finally {
+    pending.delete(kind);
+    setBusy(submit, false);
   }
-}
+});
 
 /* ── التهيئة ─────────────────────────────────────────────────── */
 
@@ -549,8 +603,42 @@ function route() {
   render();
 }
 
+function setNet(down) {
+  const bar = document.getElementById('netBar');
+  if (!bar) return;
+  bar.hidden = !down;
+  if (down) {
+    const dot = document.getElementById('connDot');
+    if (dot) dot.className = 'dot off';
+  }
+}
+
+/** بعد ما الاتصال يرجع: اسحب الحالة من جديد بدل ما تعتمد على الفرق اللي فات. */
+async function resync() {
+  try {
+    const [status, logs, jobs, autoreply] = await Promise.all([
+      api('/api/status'),
+      api('/api/logs?limit=200').catch(() => ({ logs: [] })),
+      api('/api/jobs').catch(() => ({ jobs: [] })),
+      api('/api/autoreply').catch(() => ({ autoreply: null })),
+    ]);
+    state.status = status;
+    state.logs = logs.logs || [];
+    state.jobs = jobs.jobs || [];
+    if (autoreply.autoreply) state.autoreply = autoreply.autoreply;
+    lastKey = '';
+    render(true);
+  } catch {
+    /* لو السيرفر لسه بيقوم، الـ EventSource هيعيد المحاولة */
+  }
+}
+
 function connect() {
   const es = new EventSource('/api/events');
+  es.addEventListener('open', () => {
+    setNet(false);
+    void resync();
+  });
   es.addEventListener('status', (event) => {
     state.status = JSON.parse(event.data);
     if (state.status.authRequired === false && !gate.hidden) {
@@ -565,10 +653,7 @@ function connect() {
     if (payload.kind === 'job' || payload.kind === 'jobs') void refreshJobs();
     if (payload.kind === 'autoreply') void refreshAutoreply();
   });
-  es.onerror = () => {
-    const dot = document.getElementById('connDot');
-    if (dot) dot.className = 'dot off';
-  };
+  es.onerror = () => setNet(true);
 }
 
 async function boot() {

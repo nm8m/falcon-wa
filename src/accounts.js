@@ -183,7 +183,7 @@ class AccountManager {
       this.versionPromise = (async () => {
         try {
           const res = await Promise.race([
-            fetchLatestWaWebVersion().catch(() => null),
+            fetchLatestWaWebVersion({}).catch(() => null),
             new Promise((resolve) => {
               const timer = setTimeout(() => resolve(null), 4000);
               if (timer.unref) timer.unref();
