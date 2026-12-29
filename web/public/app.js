@@ -21,6 +21,12 @@ const state = {
   root: null,
   qrId: null,
   qrSvg: '',
+  cmdKey: '',
+  cmdOutput: [],
+  cmdError: '',
+  cmdBusy: false,
+  cmdChat: '',
+  cmdAccount: '',
   view: 'dashboard',
   level: 'debug',
 };
@@ -406,10 +412,106 @@ function renderSettings() {
     </div>`;
 }
 
+function cmdLabel(cmd) {
+  return getLang() === 'ar' ? cmd.name : cmd.key;
+}
+
+function fieldLabel(field) {
+  return getLang() === 'ar' ? field.label : field.en || field.label;
+}
+
+function renderCommands() {
+  const accounts = (state.status?.accounts || []).filter((a) => a.status === 'connected');
+  if (!accounts.length) return `<div class="card empty">${t('cmd.needAccount')}</div>`;
+  const cmds = state.commands || [];
+  const selected = cmds.find((c) => c.key === state.cmdKey) || null;
+  const accountId = state.cmdAccount || accounts[0].id;
+
+  const groups = new Map();
+  for (const cmd of cmds) {
+    const cat = cmd.category || 'tool';
+    if (!groups.has(cat)) groups.set(cat, []);
+    groups.get(cat).push(cmd);
+  }
+  const chips = [...groups.entries()]
+    .map(
+      ([cat, list]) => `<div class="cmd-group">
+        <span class="label">${esc(t('cat.' + cat))}</span>
+        <div class="wrap">${list
+          .map(
+            (c) =>
+              `<button type="button" class="chip ${state.cmdKey === c.key ? 'active' : ''}" data-action="cmd-select" data-key="${esc(c.key)}">${esc(cmdLabel(c))}</button>`
+          )
+          .join('')}</div>
+      </div>`
+    )
+    .join('');
+
+  const fields = selected ? (selected.fields || []) : [];
+  const fieldInputs = fields
+    .map(
+      (f) => `<label class="field">${esc(fieldLabel(f))}
+        <input id="cmdField_${esc(f.key)}" data-cmd-field="${esc(f.key)}" type="${f.type === 'tel' ? 'tel' : 'text'}" inputmode="${f.type === 'tel' ? 'tel' : 'text'}" placeholder="${esc(f.placeholder || '')}" />
+      </label>`
+    )
+    .join('');
+
+  const output = state.cmdBusy
+    ? `<div class="empty">${t('cmd.running')}</div>`
+    : state.cmdError
+      ? `<p class="inline-error">${esc(state.cmdError)}</p>`
+      : state.cmdOutput.length
+        ? `<div class="stack">${state.cmdOutput
+            .map(
+              (item) =>
+                `<div class="out-item"><span class="badge">${esc(item.kind)}</span><div class="out-text">${esc(item.text || item.fileName || '')}</div></div>`
+            )
+            .join('')}</div>`
+        : `<div class="empty">${t('cmd.noOutput')}</div>`;
+
+  return `
+    <div class="card">
+      <h2>${icon('command')} ${t('cmd.pick')}</h2>
+      <div class="stack">${chips}</div>
+    </div>
+    <form class="card" data-form="run-command">
+      <h2>${icon('spark')} ${selected ? esc(cmdLabel(selected)) : t('cmd.args')}</h2>
+      ${selected ? `<p class="muted">${esc(selected.description || '')}</p>` : ''}
+      <div class="grid two" style="margin-top:12px">
+        <label class="field">${t('cmd.account')}
+          <select id="cmdAccount" name="account">
+            ${accounts.map((a) => `<option value="${esc(a.id)}" ${accountId === a.id ? 'selected' : ''}>${a.phone ? '+' + esc(a.phone) : esc(a.id)}</option>`).join('')}
+          </select>
+        </label>
+        <label class="field">${t('cmd.chat')}
+          <input id="cmdChat" name="chat" value="${esc(state.cmdChat)}" placeholder="${t('cmd.chatHint')}" />
+        </label>
+      </div>
+      ${fieldInputs ? `<div class="grid two" style="margin-top:12px">${fieldInputs}</div>` : ''}
+      <label class="switch" style="margin-top:14px"><input type="checkbox" id="cmdDry" name="dry" style="width:auto" /> ${t('cmd.dry')}</label>
+      <div class="wrap" style="margin-top:14px">
+        <button class="primary" type="submit" ${selected ? '' : 'disabled'}>${t('cmd.run')}</button>
+      </div>
+    </form>
+    <div class="card">
+      <h2>${icon('logs')} ${t('cmd.output')}</h2>
+      ${output}
+    </div>
+    <form class="card" data-form="free-text">
+      <h2>${icon('message')} ${t('cmd.text')}</h2>
+      <p class="muted">${t('cmd.textHint')}</p>
+      <div class="wrap" style="margin-top:12px">
+        <input id="cmdText" name="text" placeholder="…" style="flex:1;min-width:200px" />
+        <button type="submit">${t('cmd.send')}</button>
+      </div>
+    </form>`;
+}
+
 const VIEWS = {
   dashboard: renderDashboard,
   numbers: renderNumbers,
   schedules: renderSchedules,
+  commands: renderCommands,
   logs: renderLogs,
   settings: renderSettings,
 };
@@ -532,6 +634,13 @@ async function act(action, el) {
       await refreshJobs();
       return;
     }
+    if (action === 'cmd-select') {
+      state.cmdKey = el.dataset.key || '';
+      state.cmdOutput = [];
+      state.cmdError = '';
+      render(true);
+      return;
+    }
     if (action === 'qr') {
       if (state.qrId === id) {
         state.qrId = null;
@@ -606,6 +715,59 @@ view.addEventListener('submit', async (event) => {
       toast(t('toast.added'));
       await refreshStatus();
       render(true);
+      return;
+    }
+    if (kind === 'run-command') {
+      const values = {};
+      for (const input of form.querySelectorAll('[data-cmd-field]')) {
+        values[input.dataset.cmdField] = input.value;
+      }
+      state.cmdAccount = String(data.get('account') || '');
+      state.cmdChat = String(data.get('chat') || '').trim();
+      state.cmdBusy = true;
+      state.cmdError = '';
+      state.cmdOutput = [];
+      render(true);
+      try {
+        const res = await api('/api/commands/run', {
+          method: 'POST',
+          body: JSON.stringify({
+            accountId: state.cmdAccount,
+            chatJid: state.cmdChat,
+            command: state.cmdKey,
+            values,
+            dryRun: data.get('dry') === 'on',
+          }),
+        });
+        state.cmdOutput = res.output || [];
+      } catch (err) {
+        if (err.message === 'auth') return;
+        state.cmdError = err.message;
+      } finally {
+        state.cmdBusy = false;
+        render(true);
+      }
+      return;
+    }
+    if (kind === 'free-text') {
+      const text = String(data.get('text') || '').trim();
+      if (!text) return;
+      state.cmdBusy = true;
+      state.cmdError = '';
+      render(true);
+      try {
+        const res = await api('/api/commands/text', {
+          method: 'POST',
+          body: JSON.stringify({ accountId: state.cmdAccount, chatJid: state.cmdChat, text, dryRun: false }),
+        });
+        state.cmdOutput = res.output || [];
+      } catch (err) {
+        if (err.message === 'auth') return;
+        state.cmdError = err.message;
+      } finally {
+        state.cmdBusy = false;
+        render(true);
+      }
       return;
     }
     if (kind === 'autoreply') {

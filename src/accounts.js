@@ -161,6 +161,27 @@ const ERROR_HINTS = {
   unauthorized: 'الجلسة مش مصرّح لها — افك الربط وأضف الرقم من جديد.',
 };
 
+/** يوصف payload اتبعت من أمر عشان اللوحة تعرضه. */
+export function describePanelPayload(payload) {
+  const p = payload || {};
+  const media = p.image || p.video || p.audio || p.sticker || p.document || null;
+  const kind = p.text != null ? 'text'
+    : p.image ? 'image'
+    : p.video ? 'video'
+    : p.audio ? 'audio'
+    : p.sticker ? 'sticker'
+    : p.document ? 'document'
+    : 'other';
+  const text = p.text ?? p.caption ?? p.document?.fileName ?? '';
+  return {
+    kind,
+    text: String(text || ''),
+    mimetype: p.mimetype || media?.mimetype || null,
+    fileName: p.document?.fileName || media?.fileName || null,
+    seconds: p.audio?.seconds || p.video?.seconds || null,
+  };
+}
+
 function friendlyError(message) {
   if (!message) return message;
   return ERROR_HINTS[String(message).trim().toLowerCase()] || message;
@@ -873,6 +894,51 @@ class AccountManager {
     const ids = [...this.accounts.keys()];
     for (const id of ids) await this.removeAccount(id);
     return ids.length;
+  }
+
+  /**
+   * Falcon v2 — تشغيل أمر من اللوحة بنفس مسار الشات بالظبط.
+   * بيصنع رسالة وهمية من صاحب الحساب، بتمر على handleSingleMessage،
+   * وكل الردود بتتسجل للعرض في اللوحة (وبتتبعت فعلاً لو dryRun=false).
+   */
+  async runPanelMessage({ accountId, chatJid, text, dryRun = false } = {}) {
+    const a = accountId
+      ? this.accounts.get(accountId)
+      : [...this.accounts.values()].find((x) => x.status === 'connected');
+    if (!a) throw Object.assign(new Error(tr('الحساب مش موجود', 'Account not found')), { statusCode: 404 });
+    if (!a.sock) throw Object.assign(new Error(tr('الحساب مش متصل — اربط الرقم الأول.', 'Account is not connected — link the number first.')), { statusCode: 409 });
+
+    const jid = chatJid || a.sock.user?.id || (a.phone ? `${a.phone}@s.whatsapp.net` : null);
+    if (!jid) throw Object.assign(new Error(tr('مش عارف أبعت لمين', 'No target chat')), { statusCode: 400 });
+
+    const captured = [];
+    const original = a.sock.sendMessage.bind(a.sock);
+    a.sock.sendMessage = async (target, payload, options) => {
+      captured.push(describePanelPayload(payload));
+      if (dryRun) return { key: { id: `panel_${Date.now().toString(36)}`, remoteJid: target } };
+      return original(target, payload, options);
+    };
+
+    const msg = {
+      key: { fromMe: true, remoteJid: jid, id: `panel_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` },
+      message: { conversation: String(text || '') },
+      pushName: 'panel',
+      messageTimestamp: Math.floor(Date.now() / 1000),
+    };
+
+    let timer = null;
+    try {
+      await Promise.race([
+        this.handleSingleMessage(a, msg, 'notify'),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(Object.assign(new Error(tr('الأمر خد وقت طويل', 'The command timed out')), { statusCode: 504 })), 30000);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+      a.sock.sendMessage = original;
+    }
+    return { chatJid: jid, output: captured };
   }
 
   /** Falcon v2 — إرسال من برة مسار الرسائل (الجدولة مثلًا). */

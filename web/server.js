@@ -14,6 +14,7 @@ import { onEvent } from '../src/core/events.js';
 import { listJobs, removeJob } from '../src/scheduler.js';
 import QRCode from 'qrcode';
 import { publish } from '../src/core/events.js';
+import { fieldsFor, composeCommandText } from '../src/panel/command-schema.js';
 import { getAutoReply, updateAutoReply, stats as autoStats } from '../src/autoreply.js';
 import { authCookie, isAuthorized, rateLimited, sameOrigin, securityHeaders, tokenRequired, checkToken } from '../src/panel/auth.js';
 
@@ -106,12 +107,22 @@ function commandCatalog() {
     const meta = commandMeta(c);
     return {
       name: meta.name,
+      key: c.name,
       aliases: c.aliases || [],
       category: c.category || 'tool',
       description: meta.description,
       usage: c.usage || '',
+      allowRawArg: Boolean(c.allowRawArg),
+      fields: fieldsFor(c),
     };
   });
+}
+
+/** الأوامر المسموح تشغيلها من اللوحة (نفس مسار الشات). */
+function findCommand(nameOrAlias) {
+  const key = String(nameOrAlias || '').trim();
+  if (!key) return null;
+  return commands.find((c) => c.name === key || (c.aliases || []).includes(key)) || null;
 }
 
 function sseHandler(req, res, manager) {
@@ -175,6 +186,46 @@ async function handleApi(req, res, manager, url) {
     return json(res, 200, { logs: tail(limit, level) });
   }
   if (method === 'GET' && url.pathname === '/api/commands') return json(res, 200, { commands: commandCatalog() });
+  if (method === 'POST' && url.pathname === '/api/commands/run') {
+    const body = await readBody(req);
+    const dryRun = Boolean(body.dryRun);
+    const chatJid = String(body.chatJid || '').trim() || null;
+    let text = '';
+
+    if (body.command) {
+      const def = findCommand(body.command);
+      if (!def) return json(res, 400, { error: getLanguage() === 'en' ? 'Unknown command' : 'أمر غير معروف' });
+      text = composeCommandText(def, body.values || {});
+      if (!text) return json(res, 400, { error: getLanguage() === 'en' ? 'Nothing to run' : 'مفيش حاجة تتنفذ' });
+      if (body.followUp) text += ' ';
+    } else {
+      text = String(body.text || '').trim();
+      if (!text) return json(res, 400, { error: getLanguage() === 'en' ? 'Nothing to send' : 'مفيش نص يتبعت' });
+    }
+
+    try {
+      const result = await manager.runPanelMessage({ accountId: body.accountId, chatJid, text, dryRun });
+      if (!dryRun) publish('panel', { action: 'ran', command: body.command || 'text' });
+      return json(res, 200, { ok: true, ran: text, ...result });
+    } catch (err) {
+      return json(res, err.statusCode || 500, { ok: false, error: err.message });
+    }
+  }
+  if (method === 'POST' && url.pathname === '/api/commands/text') {
+    // إرسال نص حر في نفس الشات (لتكميل خطوات الأوامر التفاعلية زي «ارسال»)
+    const body = await readBody(req);
+    try {
+      const result = await manager.runPanelMessage({
+        accountId: body.accountId,
+        chatJid: String(body.chatJid || '').trim() || null,
+        text: String(body.text || ''),
+        dryRun: Boolean(body.dryRun),
+      });
+      return json(res, 200, { ok: true, ...result });
+    } catch (err) {
+      return json(res, err.statusCode || 500, { ok: false, error: err.message });
+    }
+  }
   if (method === 'GET' && url.pathname === '/api/root') {
     const root = await checkRoot({ fresh: url.searchParams.get('fresh') === '1' });
     return json(res, 200, { root });

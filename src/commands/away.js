@@ -11,7 +11,7 @@ function humanCooldown(ms) {
 
 export default {
   name: 'away',
-  aliases: ['غياب', 'اجازة', 'أجازة', 'autoreply', 'auto'],
+  aliases: ['غياب', 'اجازة', 'أجازة', 'away', 'autoreply', 'auto'],
   category: 'admin',
   allowRawArg: true,
   description: 'الرد التلقائي: يرد على اللي بيكلمك وانت مشغول (مرة واحدة لكل شات كل مدة).',

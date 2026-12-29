@@ -14,7 +14,7 @@ function splitWhen(raw) {
 
 export default {
   name: 'schedule',
-  aliases: ['جدولة', 'تذكير', 'موعد', 'sched', 'remind'],
+  aliases: ['جدولة', 'تذكير', 'موعد', 'schedule', 'sched', 'remind'],
   category: 'messages',
   allowRawArg: true,
   description: 'جدول رسالة تتبعت بعدين: مرة واحدة، كل يوم، أو كل أسبوع.',

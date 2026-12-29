@@ -228,6 +228,9 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; 
     scrollbar-width: none;
   }
   .sidebar::-webkit-scrollbar { display: none; }
+  .sidebar { flex-wrap: wrap; row-gap: 6px; }
+  .nav { order: 3; flex-basis: 100%; overflow-x: auto; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
   .brand { flex: 0 0 auto; }
   .brand strong { display: none; }
   .brand small { display: none; }
@@ -270,3 +273,17 @@ button[data-busy] { opacity: 0.6; cursor: progress; }
 .inline-error { color: var(--danger); font-size: 13px; margin-top: 10px; }
 .qr-box { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .qr-box img, .qr-box svg { width: 240px; height: 240px; background: #fff; border-radius: 12px; padding: 8px; }
+
+/* صفحة الأوامر */
+.cmd-group { display: flex; flex-direction: column; gap: 8px; }
+.chip {
+  padding: 8px 14px; border-radius: 999px; font-size: 13px;
+  background: rgba(148, 163, 184, 0.08); border: 1px solid var(--line);
+}
+.chip.active { background: rgba(53, 208, 165, 0.18); border-color: rgba(53, 208, 165, 0.5); color: #dffaf1; font-weight: 700; }
+.out-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: rgba(8, 14, 26, 0.5); }
+.out-text { white-space: pre-wrap; word-break: break-word; font-size: 13px; }
+@media (max-width: 860px) {
+  .chip { padding: 10px 14px; }
+  .card { padding: 14px; }
+}

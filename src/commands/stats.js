@@ -17,7 +17,7 @@ function human(ms) {
 
 export default {
   name: 'stats',
-  aliases: ['احصائيات', 'إحصائيات', 'stat'],
+  aliases: ['احصائيات', 'إحصائيات', 'stats', 'stat'],
   category: 'tool',
   description: 'إحصائيات سريعة: مدة التشغيل، الحسابات، الرسائل، الأوامر، والجدولة.',
   usage: 'احصائيات',

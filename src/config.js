@@ -36,4 +36,4 @@ export const WEB_TOKEN = (process.env.WA_WEB_TOKEN || '').trim();
 export const SCHEDULES_FILE = path.join(DATA_DIR, 'schedules.json');
 export const AUTOREPLY_FILE = path.join(DATA_DIR, 'autoreply.json');
 export const MAX_SCHEDULED_JOBS = Number(process.env.WA_MAX_JOBS || 500) || 500;
-export const VERSION = '2.0.2';
+export const VERSION = '2.1.0';

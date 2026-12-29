@@ -35,6 +35,12 @@ test('no two commands answer to the same key', { skip }, () => {
   }
 });
 
+test('every command answers to its own english name', { skip }, () => {
+  for (const cmd of commands) {
+    assert.ok((cmd.aliases || []).includes(cmd.name), `${cmd.name} must be in its own aliases`);
+  }
+});
+
 test('v2 commands are registered', { skip }, () => {
   const names = commands.map((c) => c.name);
   for (const name of ['schedule', 'away', 'stats']) assert.ok(names.includes(name), name);
