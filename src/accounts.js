@@ -152,6 +152,20 @@ function unwrapContent(message) {
   }
 }
 
+// رسايل واتساب الخام مش مفيدة للمستخدم — بنترجمها لنص يقول له يعمل إيه
+const ERROR_HINTS = {
+  'bad-request': 'واتساب رفض الطلب: اتأكد إن الرقم صح وإن نوع الحساب (شخصي/أعمال) مطابق للتطبيق اللي على التليفون. جرّب «عرض QR» كبديل.',
+  'rate-overlimit': 'واتساب رفض الطلب مؤقتاً (rate limit). استنى دقيقة وجرب تاني.',
+  'item-not-found': 'الرقم مش موجود على واتساب — اتأكد من الرقم.',
+  'not-authorized': 'الجلسة مش مصرّح لها — افك الربط وأضف الرقم من جديد.',
+  unauthorized: 'الجلسة مش مصرّح لها — افك الربط وأضف الرقم من جديد.',
+};
+
+function friendlyError(message) {
+  if (!message) return message;
+  return ERROR_HINTS[String(message).trim().toLowerCase()] || message;
+}
+
 function publicAccount(a) {
   return {
     id: a.id,
@@ -163,7 +177,8 @@ function publicAccount(a) {
     status: a.status,
     code: a.pairCode || null,
     codeAt: a.codeAt || null,
-    error: a.lastError ? localizeText(a.lastError) : null,
+    hasQr: Boolean(a.lastQr && a.qrAt && Date.now() - a.qrAt < 120000),
+    error: a.lastError ? localizeText(friendlyError(a.lastError)) : null,
     createdAt: a.createdAt,
     connectedAt: a.connectedAt || null,
     reconnectCount: a.reconnectCount || 0,
@@ -568,11 +583,14 @@ class AccountManager {
       const isConn = /connection closed|timed out|not open|pair_timeout|closed/i.test(raw) || err?.code === 'PAIR_TIMEOUT';
       // Respect WhatsApp rate limits: do not auto-retry until the user asks for a new code.
       if (isRate) a.autoPairPaused = true;
+      const isBadRequest = /bad-request/i.test(raw);
       a.lastError = isRate
         ? 'واتساب رفض طلب الكود مؤقتاً (rate limit). استنى دقيقة وجرب تاني.'
         : isConn
           ? 'الاتصال اتقطع أثناء طلب الكود — جاري إعادة الاتصال وطلب كود جديد تلقائياً.'
-          : raw;
+          : isBadRequest
+            ? 'واتساب رفض الكود: اتأكد إن الرقم مكتوب صح، وإن نوع الحساب (شخصي/أعمال) هو نفس التطبيق اللي على التليفون، أو استخدم زرار «عرض QR» بدل الكود.'
+            : raw;
       const e = new Error(localizeText(a.lastError));
       e.statusCode = isRate ? 429 : isConn ? 409 : 500;
       throw e;
@@ -583,6 +601,9 @@ class AccountManager {
     const { connection, lastDisconnect, qr } = update || {};
 
     if (qr) {
+      // نحفظ آخر QR عشان اللوحة تعرضه كبديل لو كود الربط فشل
+      a.lastQr = qr;
+      a.qrAt = Date.now();
       this.maybeAutoPair(a, 150);
     }
 
@@ -598,6 +619,8 @@ class AccountManager {
       a.status = 'connected';
       a.pairCode = null;
       a.codeAt = null;
+      a.lastQr = null;
+      a.qrAt = null;
       a.pairRequested = false;
       a.pairPending = false;
       a.pairAttempted = false;

@@ -266,3 +266,7 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; 
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 button[data-busy] { opacity: 0.6; cursor: progress; }
+
+.inline-error { color: var(--danger); font-size: 13px; margin-top: 10px; }
+.qr-box { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.qr-box img, .qr-box svg { width: 240px; height: 240px; background: #fff; border-radius: 12px; padding: 8px; }

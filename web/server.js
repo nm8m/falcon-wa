@@ -12,6 +12,8 @@ import { commandMeta, getLanguage, localizeText, setLanguage } from '../src/i18n
 import { tail, onLog, createLogger } from '../src/core/logger.js';
 import { onEvent } from '../src/core/events.js';
 import { listJobs, removeJob } from '../src/scheduler.js';
+import QRCode from 'qrcode';
+import { publish } from '../src/core/events.js';
 import { getAutoReply, updateAutoReply, stats as autoStats } from '../src/autoreply.js';
 import { authCookie, isAuthorized, rateLimited, sameOrigin, securityHeaders, tokenRequired, checkToken } from '../src/panel/auth.js';
 
@@ -186,10 +188,12 @@ async function handleApi(req, res, manager, url) {
   if (method === 'POST' && url.pathname === '/api/accounts') {
     const body = await readBody(req);
     const account = await manager.addAccount({ phone: body.phone, accountMode: body.accountMode, label: body.label });
+    publish('accounts', { action: 'added', id: account?.id });
     return json(res, 201, { account });
   }
   if (method === 'DELETE' && url.pathname === '/api/accounts') {
     const count = await manager.removeAll();
+    publish('accounts', { action: 'removed-all' });
     return json(res, 200, { removed: count });
   }
   if (method === 'GET' && url.pathname === '/api/jobs') {
@@ -227,11 +231,23 @@ async function handleApi(req, res, manager, url) {
     if (method === 'GET' && parts.length === 3) return json(res, 200, { account });
     if (method === 'DELETE' && parts.length === 3) {
       await manager.removeAccount(id);
+      publish('accounts', { action: 'removed', id });
       return json(res, 200, { removed: true });
     }
+    if (method === 'GET' && parts[3] === 'qr') {
+      const internal = manager.accounts.get(id);
+      const value = internal?.lastQr;
+      if (!value) return json(res, 404, { error: getLanguage() === 'en' ? 'No QR right now — request a code first.' : 'مفيش QR دلوقتي — اطلب كود الأول.' });
+      const svg = await QRCode.toString(value, { type: 'svg', margin: 1, width: 280 });
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(svg);
+      return;
+    }
+
     if (method === 'POST' && parts[3] === 'code') {
       try {
         const result = await manager.requestCode(id, { manual: true });
+        publish('accounts', { action: 'code', id });
         return json(res, 200, { ...result, account: manager.getPublic(id) });
       } catch (err) {
         return json(res, err.statusCode || 500, { error: err.message, account: manager.getPublic(id) });
@@ -255,6 +271,7 @@ async function handleApi(req, res, manager, url) {
         });
       }
       void manager.startAccount(id);
+      publish('accounts', { action: 'reconnect', id });
       return json(res, 200, { account: manager.getPublic(id) });
     }
   }

@@ -19,6 +19,8 @@ const state = {
   autoreply: null,
   commands: [],
   root: null,
+  qrId: null,
+  qrSvg: '',
   view: 'dashboard',
   level: 'debug',
 };
@@ -49,6 +51,44 @@ async function api(path, options = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
+}
+
+function snapshotFields() {
+  const snap = {};
+  for (const el of view.querySelectorAll('input[id], textarea[id], select[id]')) {
+    const value = el.type === 'checkbox' ? el.checked : el.value;
+    if (el.type === 'checkbox' ? value : String(value).length) snap[el.id] = value;
+  }
+  return snap;
+}
+
+function restoreFields(snap) {
+  for (const [id, value] of Object.entries(snap)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (el.type === 'checkbox') el.checked = Boolean(value);
+    else if (!String(el.value).length) el.value = String(value);
+  }
+}
+
+function showInlineError(host, message) {
+  if (!host) return;
+  let el = host.querySelector('.inline-error');
+  if (!el) {
+    el = document.createElement('p');
+    el.className = 'inline-error';
+    host.appendChild(el);
+  }
+  el.textContent = message;
+  setTimeout(() => el.remove(), 9000);
+}
+
+async function refreshStatus() {
+  try {
+    state.status = await api('/api/status');
+  } catch {
+    /* اللوحة هتاخد التحديث الجاي من الـ SSE */
+  }
 }
 
 function human(ms) {
@@ -223,6 +263,8 @@ function renderNumbers() {
           </div>
         </div>
         ${a.error ? `<p class="muted" style="margin-top:8px;color:var(--danger)">${esc(a.error)}</p>` : ''}
+        ${a.status !== 'connected' ? `<div class="wrap" style="margin-top:10px"><button class="small" data-action="qr" data-id="${esc(a.id)}">${state.qrId === a.id ? t('numbers.hideQr') : t('numbers.showQr')}</button></div>` : ''}
+        ${state.qrId === a.id && state.qrSvg ? `<div class="qr-box">${state.qrSvg}<p class="muted">${t('numbers.qrHint')}</p></div>` : ''}
         <div class="row" style="margin-top:12px">
           <div class="wrap">
             ${a.code ? `<span class="code">${esc(a.code)}</span><button class="small" data-action="copy" data-code="${esc(a.code)}">${t('numbers.copy')}</button>` : ''}
@@ -389,6 +431,7 @@ function render(force = false) {
   }
   lastKey = key;
 
+  const typed = snapshotFields();
   const active = document.activeElement;
   const focusId = active && active.id ? active.id : null;
   const selStart = active && 'selectionStart' in active ? active.selectionStart : null;
@@ -397,6 +440,7 @@ function render(force = false) {
   pageSub.textContent = t(`sub.${state.view}`);
   document.querySelectorAll('.nav-item').forEach((el) => el.classList.toggle('active', el.dataset.view === state.view));
   view.innerHTML = VIEWS[state.view]();
+  restoreFields(typed);
   if (state.view === 'dashboard') renderActivity();
 
   if (focusId) {
@@ -447,12 +491,29 @@ async function act(action, el) {
       return;
     }
     if (action === 'code') {
-      el.disabled = true;
-      await api(`/api/accounts/${encodeURIComponent(id)}/code`, { method: 'POST' });
+      const path = `/api/accounts/${encodeURIComponent(id)}/code`;
+      // الحساب بياخد ثواني وهو بيبدأ — بنستنى ونعيد المحاولة بدل ما نقول فشل
+      let lastErr = null;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        try {
+          await api(path, { method: 'POST' });
+          lastErr = null;
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (!/لسه بيبدأ|still starting/i.test(err.message)) break;
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+        }
+      }
+      if (lastErr) throw lastErr;
+      await refreshStatus();
+      render(true);
       return;
     }
     if (action === 'reconnect') {
       await api(`/api/accounts/${encodeURIComponent(id)}/reconnect`, { method: 'POST' });
+      await refreshStatus();
+      render(true);
       return;
     }
     if (action === 'unlink') {
@@ -469,6 +530,23 @@ async function act(action, el) {
       await api(`/api/jobs/${encodeURIComponent(id)}`, { method: 'DELETE' });
       toast(t('toast.jobRemoved'));
       await refreshJobs();
+      return;
+    }
+    if (action === 'qr') {
+      if (state.qrId === id) {
+        state.qrId = null;
+        state.qrSvg = '';
+        render(true);
+        return;
+      }
+      const res = await fetch(`/api/accounts/${encodeURIComponent(id)}/qr`);
+      if (!res.ok) {
+        showInlineError(el?.closest('.card'), t('numbers.qrWait'));
+        return;
+      }
+      state.qrSvg = await res.text();
+      state.qrId = id;
+      render(true);
       return;
     }
     if (action === 'clear-logs') {
@@ -490,7 +568,10 @@ async function act(action, el) {
       return;
     }
   } catch (err) {
-    if (err.message !== 'auth') toast(`${t('common.failed')}: ${err.message}`, true);
+    if (err.message !== 'auth') {
+      toast(`${t('common.failed')}: ${err.message}`, true);
+      showInlineError(el?.closest('.card') || el?.closest('form'), err.message);
+    }
   } finally {
     pending.delete(guardKey);
     setBusy(el, false);
@@ -523,6 +604,8 @@ view.addEventListener('submit', async (event) => {
       });
       form.reset();
       toast(t('toast.added'));
+      await refreshStatus();
+      render(true);
       return;
     }
     if (kind === 'autoreply') {
@@ -544,7 +627,10 @@ view.addEventListener('submit', async (event) => {
       await refreshAutoreply();
     }
   } catch (err) {
-    if (err.message !== 'auth') toast(`${t('common.failed')}: ${err.message}`, true);
+    if (err.message !== 'auth') {
+      toast(`${t('common.failed')}: ${err.message}`, true);
+      showInlineError(form, err.message);
+    }
   } finally {
     pending.delete(kind);
     setBusy(submit, false);
@@ -650,6 +736,7 @@ function connect() {
   es.addEventListener('log', (event) => pushLog(JSON.parse(event.data)));
   es.addEventListener('event', (event) => {
     const payload = JSON.parse(event.data);
+    if (payload.kind === 'accounts') void refreshStatus().then(() => render());
     if (payload.kind === 'job' || payload.kind === 'jobs') void refreshJobs();
     if (payload.kind === 'autoreply') void refreshAutoreply();
   });
