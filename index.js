@@ -11,6 +11,7 @@ import { runtime } from './src/runtime.js';
 import { DATA_DIR, VERSION } from './src/config.js';
 import { initScheduler, stopScheduler } from './src/scheduler.js';
 import { loadAutoReply } from './src/autoreply.js';
+import { initCountdowns } from './src/countdown.js';
 
 attachConsole();
 
@@ -93,6 +94,7 @@ runtime.phone = null;
 
 await manager.init();
 loadAutoReply();
+initCountdowns();
 initScheduler({ send: (job) => manager.sendTo(job.accountId, job.chatJid, { text: job.text }) });
 
 web = await startWebServer({ manager });

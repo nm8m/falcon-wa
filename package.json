@@ -1,6 +1,6 @@
 {
   "name": "falcon-wa",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "🦅 فالكون — أداة تحكم في واتساب عبر أوامر في أي شات + لوحة تحكم",
   "type": "module",
   "main": "index.js",

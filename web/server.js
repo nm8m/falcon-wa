@@ -14,6 +14,7 @@ import { onEvent } from '../src/core/events.js';
 import { listJobs, removeJob } from '../src/scheduler.js';
 import QRCode from 'qrcode';
 import { publish } from '../src/core/events.js';
+import { listCountdowns } from '../src/countdown.js';
 import { fieldsFor, composeCommandText } from '../src/panel/command-schema.js';
 import { getAutoReply, updateAutoReply, stats as autoStats } from '../src/autoreply.js';
 import { authCookie, isAuthorized, rateLimited, sameOrigin, securityHeaders, tokenRequired, checkToken } from '../src/panel/auth.js';
@@ -94,6 +95,7 @@ function publicStatus(manager) {
       lastCommandAt: runtime.lastCommandAt,
       memoryMb: Math.round(process.memoryUsage().rss / 1048576),
       jobs: listJobs().length,
+      countdowns: listCountdowns().length,
       autoreply: autoStats(),
     },
     language: getLanguage(),
@@ -264,6 +266,9 @@ async function handleApi(req, res, manager, url) {
   if (method === 'DELETE' && parts[0] === 'api' && parts[1] === 'jobs' && parts[2]) {
     const removed = removeJob(decodeURIComponent(parts[2]));
     return json(res, removed ? 200 : 404, { removed });
+  }
+  if (method === 'GET' && url.pathname === '/api/countdowns') {
+    return json(res, 200, { countdowns: listCountdowns() });
   }
   if (method === 'GET' && url.pathname === '/api/autoreply') return json(res, 200, { autoreply: getAutoReply(), stats: autoStats() });
   if (method === 'POST' && url.pathname === '/api/autoreply') {

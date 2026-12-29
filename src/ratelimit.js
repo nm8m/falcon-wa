@@ -142,3 +142,13 @@ export class RateLimiter {
 }
 
 export const limiter = new RateLimiter();
+
+// التعديلات (العدّاد) بتحسب في سقف تاني: مش رسايل جديدة، لكنها بروتوكول برضو.
+export const editLimiter = new RateLimiter({
+  perMinute: Number(process.env.WA_EDIT_PER_MINUTE || 30),
+  perHour: Number(process.env.WA_EDIT_PER_HOUR || 900),
+  perDay: Number(process.env.WA_EDIT_PER_DAY || 3000),
+  minGapMs: Number(process.env.WA_EDIT_MIN_GAP_MS || 800),
+  jitterMs: 250,
+  perChatGapMs: 600,
+});

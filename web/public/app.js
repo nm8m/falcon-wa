@@ -27,6 +27,7 @@ const state = {
   cmdBusy: false,
   cmdChat: '',
   cmdAccount: '',
+  countdowns: [],
   view: 'dashboard',
   level: 'debug',
 };
@@ -95,6 +96,15 @@ async function refreshStatus() {
   } catch {
     /* اللوحة هتاخد التحديث الجاي من الـ SSE */
   }
+}
+
+function fmtRemaining(ms) {
+  const total = Math.max(0, Math.ceil((ms || 0) / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
 }
 
 function human(ms) {
@@ -241,6 +251,10 @@ function renderDashboard() {
         </div>
       </div>
     </div>
+    ${(s.stats?.countdowns || 0) > 0 ? `<div class="card">
+      <h2>${icon('hourglass')} ${t('cd.running')} (${s.stats.countdowns})</h2>
+      <div class="list">${(state.countdowns || []).map((c) => `<div class="list-item"><strong>${esc(fmtRemaining(c.remainingMs))}</strong><span class="muted">${esc(c.chatJid)}</span><span class="badge">${esc(String(c.cycles))} ${t('cd.cycles')}</span></div>`).join('')}</div>
+    </div>` : ''}
     <div class="card">
       <h2>${icon('clock')} ${t('dash.activity')}</h2>
       <div class="list" id="activity"></div>
@@ -922,6 +936,9 @@ function connect() {
   es.addEventListener('log', (event) => pushLog(JSON.parse(event.data)));
   es.addEventListener('event', (event) => {
     const payload = JSON.parse(event.data);
+    if (payload.kind === 'countdown') {
+      void api('/api/countdowns').then((d) => { state.countdowns = d.countdowns || []; render(true); }).catch(() => {});
+    }
     if (payload.kind === 'accounts') void refreshStatus().then(() => render());
     if (payload.kind === 'job' || payload.kind === 'jobs') void refreshJobs();
     if (payload.kind === 'autoreply') void refreshAutoreply();
@@ -943,16 +960,18 @@ async function boot() {
   } catch (err) {
     if (err.message === 'auth') return;
   }
-  const [logs, jobs, autoreply, commands] = await Promise.all([
+  const [logs, jobs, autoreply, commands, countdowns] = await Promise.all([
     api('/api/logs?limit=200').catch(() => ({ logs: [] })),
     api('/api/jobs').catch(() => ({ jobs: [] })),
     api('/api/autoreply').catch(() => ({ autoreply: null })),
     api('/api/commands').catch(() => ({ commands: [] })),
+    api('/api/countdowns').catch(() => ({ countdowns: [] })),
   ]);
   state.logs = logs.logs || [];
   state.jobs = jobs.jobs || [];
   state.autoreply = autoreply.autoreply;
   state.commands = commands.commands || [];
+  state.countdowns = countdowns.countdowns || [];
 
   route();
   connect();

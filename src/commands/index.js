@@ -12,9 +12,10 @@ import help from './help.js';
 import schedule from './schedule.js';
 import away from './away.js';
 import stats from './stats.js';
+import countdown from './countdown.js';
 
 // كل أمر جديد بيتضاف هنا: ملف في نفس الفولدر + سطر في المصفوفة
 export const commands = [
   profile, info, viewonce, del, edit, send, stop, block,
-  schedule, away, stats, ping, help,
+  schedule, away, stats, countdown, ping, help,
 ];

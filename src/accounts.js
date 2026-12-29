@@ -36,7 +36,8 @@ import { runtime, markConnected, markDisconnected, markMessage, markCommand } fr
 import { detectAccountMode, detectAccountModeForPhone } from './whatsapp-apps.js';
 import { localizePayload, localizeText, toEnglish, tr } from './i18n.js';
 import { handleIncoming } from './autoreply.js';
-import { limiter, RateLimitError } from './ratelimit.js';
+import { limiter, editLimiter, RateLimitError } from './ratelimit.js';
+import { stopAllFor } from './countdown.js';
 import { publish } from './core/events.js';
 
 const ACCOUNTS_DIR = path.join(DATA_DIR, 'accounts');
@@ -721,6 +722,10 @@ class AccountManager {
         a.lastError = 'الحساب اتحظر من واتساب — الإرسال والمؤقتات اتوقفت. اقرأ خطوات الاستئناف في اللوحة.';
         this.updateRuntimeCounts();
         this.save();
+        try {
+          const stopped = stopAllFor(a.id);
+          if (stopped) console.log(`[accounts] Stopped ${stopped} countdown(s) for ${phoneLabel(a)}`);
+        } catch {}
         publish('ban', { accountId: a.id, phone: a.phone, at: Date.now() });
         console.error(`[accounts] BANNED ${phoneLabel(a)} (code: ${status}) — all sending stopped, no reconnect`);
         return;
@@ -858,7 +863,8 @@ class AccountManager {
 
     const reply = extractReplyInfo(content);
     markCommand();
-    const ctx = { sock, msg, chatJid, phone, arg, reply, send, flowKey, commands, accountId: a.id };
+    const edit = async (key, text) => this.editPayload(a, chatJid, key, text);
+    const ctx = { sock, msg, chatJid, phone, arg, reply, send, edit, flowKey, commands, accountId: a.id };
     console.log(
       `[${a.phone ? '+' + a.phone : a.id}] command: ${parsed.def.name}${phone ? ' -> +' + phone : arg ? ' -> ' + arg : reply ? ' -> reply' : ''} in ${chatJid}`
     );
@@ -993,6 +999,19 @@ class AccountManager {
       }
     }
     throw lastErr;
+  }
+
+  /** Falcon v2 — تعديل رسالة بعتها الحساب (العدّاد). بسقف منفصل عن الإرسال. */
+  async editPayload(a, jid, key, text) {
+    if (!key) throw Object.assign(new Error(tr('مفيش رسالة أعدلها', 'No message to edit')), { statusCode: 400 });
+    if (a.status === 'banned') {
+      throw new RateLimitError(tr('الحساب محظور — التعديل متوقف.', 'The account is banned — editing stopped.'), { retryAfterMs: 0 });
+    }
+    const sock = a.sock;
+    if (!sock) throw Object.assign(new Error(tr('الحساب مش متصل', 'Account is not connected')), { statusCode: 409 });
+    await editLimiter.waitTurn(jid);
+    editLimiter.note(1, jid);
+    return sock.sendMessage(jid, { text, edit: key });
   }
 
   /** Falcon v2 — إرسال من برة مسار الرسائل (الجدولة مثلًا). */

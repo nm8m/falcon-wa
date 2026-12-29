@@ -16,6 +16,7 @@ export const COMMAND_FIELDS = {
   schedule: [arg('الميعاد + الرسالة', '10m جرب كده', 'Time + message')],
   away: [arg('on / off / نص … / 10m / ساعات 22:00 07:00', 'on', 'on / off / text …')],
   stats: [],
+  countdown: [arg('المدة أو وقف/قائمة', '10m', 'Duration, or stop/list')],
   ping: [],
   help: [],
 };

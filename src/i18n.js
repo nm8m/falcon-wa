@@ -279,6 +279,7 @@ const COMMAND_EN = {
   schedule: { name: 'schedule', description: 'Schedule a message for later: once, daily or weekly.' },
   away: { name: 'away', description: 'Auto-reply while you are busy — one reply per chat per cooldown.' },
   stats: { name: 'stats', description: 'Quick stats: uptime, accounts, messages, commands, schedules.' },
+  countdown: { name: 'countdown', description: 'One message that keeps editing itself as a countdown, then a new cycle in a new message.' },
 };
 
 export function commandMeta(def) {
