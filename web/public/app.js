@@ -129,6 +129,7 @@ function statusBadge(status) {
     connecting: ['wait', '…'],
     disconnected: ['bad', t('common.disconnected')],
     logged_out: ['bad', 'logged out'],
+    banned: ['bad', t('common.banned')],
     error: ['bad', t('common.error')],
   };
   const [cls, label] = map[status] || ['', status || '—'];
@@ -197,7 +198,25 @@ function renderDashboard() {
       : `<span class="badge bad">${t('dash.rootOff')}</span>`
     : `<span class="badge">—</span>`;
 
+  const banned = (s.accounts || []).filter((a) => a.status === 'banned');
+  const banBanner = banned.length
+    ? `<div class="card ban">
+        <h2>${icon('shield')} ${t('ban.title')}</h2>
+        <p>${t('ban.body')}</p>
+        <ol class="stack" style="padding-inline-start:18px;margin:10px 0 0">
+          <li>${t('ban.step1')}</li>
+          <li>${t('ban.step2')}</li>
+          <li>${t('ban.step3')}</li>
+        </ol>
+        <div class="wrap" style="margin-top:12px">
+          <button class="small" data-action="copy-appeal">${t('ban.copy')}</button>
+        </div>
+        <pre class="appeal" id="appealText">${esc(t('ban.appeal'))}</pre>
+      </div>`
+    : '';
+
   return `
+    ${banBanner}
     <div class="grid">${cards}</div>
     <div class="grid two">
       <div class="card">
@@ -585,6 +604,11 @@ async function act(action, el) {
   try {
     if (action === 'goto') {
       location.hash = `#/${el.dataset.view}`;
+      return;
+    }
+    if (action === 'copy-appeal') {
+      await navigator.clipboard.writeText(t('ban.appeal'));
+      toast(t('numbers.copied'));
       return;
     }
     if (action === 'copy') {

@@ -287,3 +287,6 @@ button[data-busy] { opacity: 0.6; cursor: progress; }
   .chip { padding: 10px 14px; }
   .card { padding: 14px; }
 }
+
+.card.ban { border-color: rgba(241, 109, 109, 0.5); background: linear-gradient(150deg, rgba(241,109,109,0.14), rgba(19,28,46,0.9)); }
+.appeal { margin-top: 12px; padding: 12px; border-radius: 12px; background: rgba(8,14,26,0.7); border: 1px solid var(--line); font-size: 13px; white-space: pre-wrap; }

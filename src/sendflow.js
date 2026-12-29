@@ -9,7 +9,9 @@ const FLOW_TTL_MS = 5 * 60 * 1000;
 // إرسال متدرّج: توازي أقل + فاصل زمني بين الرسائل عشان واتساب ميعملش rate-limit بعد أول ~20 رسالة.
 const CONCURRENCY = Math.max(1, Number(process.env.WA_SEND_CONCURRENCY) || 2);
 const INTERVAL_MS = Math.max(0, Number(process.env.WA_SEND_INTERVAL_MS ?? 250));
-const MAX_ATTEMPTS = Math.max(1, Number(process.env.WA_SEND_MAX_ATTEMPTS) || 6);
+import { limiter, RateLimitError } from './ratelimit.js';
+
+const MAX_ATTEMPTS = Math.max(1, Number(process.env.WA_SEND_MAX_ATTEMPTS) || 3);
 const ABORT_AFTER = Math.max(1, Number(process.env.WA_SEND_ABORT_AFTER) || 5);
 
 const pending = new Map(); // flowKey -> { step: 'content' | 'count', payload, ts }
@@ -191,6 +193,19 @@ export async function handlePendingInput({ flowKey, msg, content, text, sock, ge
     return true;
   }
 
+  // قبل ما نبدأ: لو العدد أكبر من السقف المتاح، نرفض ونقول الأرقام بدل ما نبدأ ونوقع في النص
+  const quota = limiter.check(count, msg.key.remoteJid);
+  if (!quota.ok && !quota.gapOnly) {
+    const l = quota.limits || {};
+    await send({
+      text:
+        `🛑 مش هينفع أبعت ${count} رسالة دلوقتي — ${quota.reason}\n` +
+        `الحدود: ${l.perMinute}/دقيقة · ${l.perHour}/ساعة · ${l.perDay}/يوم.\n` +
+        `ابعت عدد أقل، أو استنى، أو ارفع الحدود من WA_RATE_* لو أنت عارف اللي بتعمله.`,
+    }, { quoted: msg });
+    return true;
+  }
+
   pending.delete(flowKey);
   const job = { cancelled: false, sent: 0, failed: 0 };
   activeJobs.set(flowKey, job);
@@ -226,6 +241,17 @@ async function runBlast({ flowKey, chatJid, payload, count, sock, getSock, getSt
   const statusOf = () => (typeof getStatus === 'function' ? getStatus() : null);
 
   const waitGate = async () => {
+    // السقف العام (دقيقة/ساعة/يوم + الفاصل بين الرسايل) قبل أي إرسال
+    try {
+      await limiter.waitTurn(chatJid);
+    } catch (err) {
+      if (err instanceof RateLimitError) {
+        aborted = true;
+        stopReason = 'rate-limit';
+        return false;
+      }
+      throw err;
+    }
     while (!job.cancelled && !aborted) {
       const now = Date.now();
       const wait = Math.max(0, nextSlot - now);
@@ -261,6 +287,7 @@ async function runBlast({ flowKey, chatJid, payload, count, sock, getSock, getSt
           lastErr = new Error('not connected');
         } else {
           try {
+            limiter.note(1, chatJid);
             const sent = await s.sendMessage(chatJid, payload);
             if (sent?.key?.id) trackSent(sent.key.id);
             job.sent++;
@@ -269,6 +296,12 @@ async function runBlast({ flowKey, chatJid, payload, count, sock, getSock, getSt
             break;
           } catch (err) {
             lastErr = err;
+            // واتساب رفض: مش بنلف ونعيد لمدة دقايق — بنوقف ونقول
+            if (/rate-overlimit|rate limit|429/i.test(err?.message || '')) {
+              aborted = true;
+              stopReason = 'rate-limit';
+              break;
+            }
           }
         }
 
@@ -316,7 +349,10 @@ async function runBlast({ flowKey, chatJid, payload, count, sock, getSock, getSt
     text = `🛑 تم إيقاف الإرسال: نجح ${job.sent} من ${count}${job.failed ? ` وفشل ${job.failed}` : ''}.`;
   } else if (aborted) {
     const reason =
-      stopReason === 'logged_out' ? 'الحساب مش متصل بواتساب' : 'واتساب رفض أو قطع الاتصال';
+      stopReason === 'logged_out' ? 'الحساب مش متصل بواتساب'
+      : stopReason === 'rate-limit' ? 'واتساب رفض الإرسال (rate limit) — وقفت بدل ما أفضل أعيد المحاولة'
+      : stopReason === 'too-many-failures' ? 'فشل الإرسال كذا مرة ورا بعض'
+      : 'واتساب رفض أو قطع الاتصال';
     text = `⚠️ توقف الإرسال عند ${job.sent} من ${count} — ${reason}. استنى شوية وجرّب تاني.`;
   } else if (job.failed > 0) {
     text = `⚠️ خلص الإرسال: نجح ${job.sent} من ${count} وفشل ${job.failed}.`;

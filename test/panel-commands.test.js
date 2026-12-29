@@ -6,6 +6,8 @@ import path from 'node:path';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'falcon-panel-'));
 process.env.WA_DATA_DIR = tmp;
+process.env.WA_RATE_MIN_GAP_MS = '0';
+process.env.WA_RATE_CHAT_GAP_MS = '0';
 
 const { manager } = await import('../src/accounts.js');
 const { fieldsFor, composeCommandText } = await import('../src/panel/command-schema.js');

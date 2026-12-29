@@ -36,6 +36,8 @@ import { runtime, markConnected, markDisconnected, markMessage, markCommand } fr
 import { detectAccountMode, detectAccountModeForPhone } from './whatsapp-apps.js';
 import { localizePayload, localizeText, toEnglish, tr } from './i18n.js';
 import { handleIncoming } from './autoreply.js';
+import { limiter, RateLimitError } from './ratelimit.js';
+import { publish } from './core/events.js';
 
 const ACCOUNTS_DIR = path.join(DATA_DIR, 'accounts');
 const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
@@ -711,10 +713,24 @@ class AccountManager {
         return;
       }
 
+      // 403 = الحساب اتحظر، 401 = الجلسة اتشالت. الحالتين مفيش إعادة اتصال تلقائية.
+      const banned = status === 403;
+      if (banned) {
+        a.status = 'banned';
+        a.banned = true;
+        a.lastError = 'الحساب اتحظر من واتساب — الإرسال والمؤقتات اتوقفت. اقرأ خطوات الاستئناف في اللوحة.';
+        this.updateRuntimeCounts();
+        this.save();
+        publish('ban', { accountId: a.id, phone: a.phone, at: Date.now() });
+        console.error(`[accounts] BANNED ${phoneLabel(a)} (code: ${status}) — all sending stopped, no reconnect`);
+        return;
+      }
+
       if (loggedOut) {
         a.status = 'logged_out';
         a.lastError = 'الجهاز اتشال من واتساب — اعمل ربط جديد.';
         this.updateRuntimeCounts();
+        publish('logout', { accountId: a.id, phone: a.phone, at: Date.now() });
         console.log(`[accounts] Logged out ${phoneLabel(a)} (code: ${status ?? 'unknown'}) — session removed from WhatsApp`);
         return;
       }
@@ -797,12 +813,7 @@ class AccountManager {
         isGroup: chatJid.endsWith('@g.us'),
         pushName: msg.pushName,
         text: incomingText,
-        send: async (payload) => {
-          const activeSock = a.sock || sock;
-          const sent = await activeSock.sendMessage(chatJid, payload);
-          if (sent?.key?.id) this.trackSent(a, sent.key.id);
-          return sent;
-        },
+        send: async (payload) => this.sendPayload(a, chatJid, payload, {}, sock),
       }).catch((err) => console.warn(`[autoreply] ${err?.message || err}`));
     }
 
@@ -815,12 +826,7 @@ class AccountManager {
     const content = unwrapContent(msg.message);
     const text = extractMessageText(content);
 
-    const send = async (payload, options) => {
-      const activeSock = a.sock || sock;
-      const sent = await activeSock.sendMessage(chatJid, localizePayload(payload), options);
-      if (sent?.key?.id) this.trackSent(a, sent.key.id);
-      return sent;
-    };
+    const send = async (payload, options) => this.sendPayload(a, chatJid, localizePayload(payload), options, sock);
 
     const flowKey = `${a.id}|${makeFlowKey(chatJid, msg, senderDigits)}`;
     const consumed = await handlePendingInput({
@@ -912,6 +918,7 @@ class AccountManager {
     if (!jid) throw Object.assign(new Error(tr('مش عارف أبعت لمين', 'No target chat')), { statusCode: 400 });
 
     const captured = [];
+    a.panelDryRun = dryRun;
     const original = a.sock.sendMessage.bind(a.sock);
     a.sock.sendMessage = async (target, payload, options) => {
       captured.push(describePanelPayload(payload));
@@ -936,9 +943,56 @@ class AccountManager {
       ]);
     } finally {
       if (timer) clearTimeout(timer);
+      a.panelDryRun = false;
       a.sock.sendMessage = original;
     }
     return { chatJid: jid, output: captured };
+  }
+
+  /**
+   * Falcon v2 — المسار الوحيد للإرسال: حد إرسال + فاصل + typing + إعادة محاولة
+   * محدودة على rate-overlimit، وبعدها وقوف واضح بدل اللف لمدة دقايق.
+   */
+  async sendPayload(a, jid, payload, options = {}, fallbackSock = null) {
+    if (!a) throw new Error(tr('الحساب مش موجود', 'Account not found'));
+    if (a.status === 'banned') {
+      throw new RateLimitError(tr('الحساب محظور — الإرسال متوقف تمامًا.', 'The account is banned — sending is stopped.'), { retryAfterMs: 0 });
+    }
+    const sock = a.sock || fallbackSock;
+    if (!sock) throw Object.assign(new Error(tr('الحساب مش متصل', 'Account is not connected')), { statusCode: 409 });
+
+    if (!a.panelDryRun) await limiter.waitTurn(jid);
+
+    if (limiter.opts.typing && !a.panelDryRun && typeof sock.sendPresenceUpdate === 'function') {
+      try {
+        await sock.sendPresenceUpdate('composing', jid);
+      } catch {
+        /* الـ typing تحسين شكلي، مش شرط */
+      }
+    }
+
+    let attempt = 0;
+    let lastErr = null;
+    while (attempt < 3) {
+      try {
+        if (!a.panelDryRun) limiter.note(1, jid);
+        const sent = await sock.sendMessage(jid, payload, options);
+        if (sent?.key?.id) this.trackSent(a, sent.key.id);
+        return sent;
+      } catch (err) {
+        lastErr = err;
+        if (!/rate-overlimit|rate limit|429/i.test(err?.message || '')) throw err;
+        attempt += 1;
+        if (attempt >= 3) {
+          throw new RateLimitError(
+            tr('واتساب رفض الإرسال (rate limit) — وقفت المحاولة بدل ما أفضل أعيد.', 'WhatsApp rate-limited the send — stopped instead of retrying.'),
+            { retryAfterMs: 60000 }
+          );
+        }
+        await new Promise((r) => setTimeout(r, 2000 * 2 ** attempt));
+      }
+    }
+    throw lastErr;
   }
 
   /** Falcon v2 — إرسال من برة مسار الرسائل (الجدولة مثلًا). */
@@ -946,11 +1000,7 @@ class AccountManager {
     const a = accountId
       ? this.accounts.get(accountId)
       : [...this.accounts.values()].find((x) => x.status === 'connected');
-    if (!a) throw new Error(tr('الحساب مش موجود', 'Account not found'));
-    if (!a.sock) throw new Error(tr('الحساب مش متصل', 'Account is not connected'));
-    const sent = await a.sock.sendMessage(jid, localizePayload(payload));
-    if (sent?.key?.id) this.trackSent(a, sent.key.id);
-    return sent;
+    return this.sendPayload(a, jid, localizePayload(payload));
   }
 }
 
